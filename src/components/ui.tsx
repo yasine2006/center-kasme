@@ -78,15 +78,32 @@ export function Avatar({ name, photo, size = 36 }: { name: string; photo?: strin
   );
 }
 
-export function Field({ label, error, hint, children, className = "" }: { label: string; error?: string; hint?: string; children: ReactNode; className?: string }) {
-  return (
-    <label className={`block text-sm font-medium text-ink ${className}`}>
+export function Field({
+  label,
+  error,
+  hint,
+  children,
+  className = "",
+  plain = false,
+}: {
+  label: string;
+  error?: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+  /** Render a <div> instead of a <label> (needed when children is a combobox). */
+  plain?: boolean;
+}) {
+  const body = (
+    <>
       <span className="mb-1.5 block">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs font-normal text-muted">{hint}</span>}
       {error && <span className="mt-1 block text-xs text-rose-600">{error}</span>}
-    </label>
+    </>
   );
+  const cls = `block text-sm font-medium text-ink ${className}`;
+  return plain ? <div className={cls}>{body}</div> : <label className={cls}>{body}</label>;
 }
 
 export const th = "px-4 py-3 text-left text-xs font-semibold text-muted";

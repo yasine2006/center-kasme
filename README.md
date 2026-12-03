@@ -54,6 +54,15 @@ Démarrer PostgreSQL local (port **5434**, isolé du projet principal) :
 docker compose up -d
 ```
 
+> **Sans Docker (Windows)** : un PostgreSQL portable peut être installé dans
+> `%LOCALAPPDATA%\pgsql` (aucun droit admin requis). Dans ce cas, démarrez-le avec :
+>
+> ```powershell
+> powershell -ExecutionPolicy Bypass -File scripts/dev-db.ps1 start
+> ```
+>
+> (`stop`, `status` et `restart` sont aussi disponibles.)
+
 Appliquer les migrations :
 
 ```bash

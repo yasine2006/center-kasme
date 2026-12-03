@@ -13,9 +13,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "db:bootstrap": "tsx scripts/bootstrap.ts",
-    "db:blank-check": "tsx scripts/db-blank-check.ts",
-    "db:check": "tsx scripts/db-check.ts",
+    "db:bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap.ts",
+    "db:blank-check": "tsx --env-file-if-exists=.env scripts/db-blank-check.ts",
+    "db:check": "tsx --env-file-if-exists=.env scripts/db-check.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

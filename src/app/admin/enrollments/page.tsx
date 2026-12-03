@@ -25,12 +25,13 @@ export default async function EnrollmentsPage({
   const { schoolId } = await requireRole("ADMIN");
   const { q, groupId, status, studentId, page: pageParam } = await searchParams;
   const page = Math.max(1, Number(pageParam) || 1);
+  const parsedStudentId = studentId && Number.isInteger(Number(studentId)) ? Number(studentId) : null;
 
   const where: Prisma.EnrollmentWhereInput = {
     student: {
       schoolId,
       archived: false,
-      ...(studentId ? { id: Number(studentId) } : {}),
+      ...(parsedStudentId ? { id: parsedStudentId } : {}),
       ...(await studentSearchWhere(q, schoolId)),
     },
     ...(groupId ? { groupId: Number(groupId) } : {}),
@@ -47,9 +48,14 @@ export default async function EnrollmentsPage({
     }),
     db.enrollment.count({ where }),
     db.group.findMany({ where: { schoolId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.student.findMany({ where: { schoolId, archived: false }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true } }),
-    db.group.findMany({ where: { schoolId }, orderBy: { name: "asc" }, include: { level: true } }),
+    db.student.findMany({ where: { schoolId, archived: false }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, firstName: true, lastName: true, registeredAt: true } }),
+    db.group.findMany({ where: { schoolId }, orderBy: { name: "asc" }, include: { level: true, specialty: true, teacher: true } }),
   ]);
+
+  const latestStudent = students.reduce<(typeof students)[number] | null>(
+    (latest, student) => (!latest || student.registeredAt > latest.registeredAt ? student : latest),
+    null,
+  );
 
   return (
     <>
@@ -149,7 +155,18 @@ export default async function EnrollmentsPage({
         </Card>
         <EnrollForm
           students={students.map((s) => ({ id: s.id, name: `${s.lastName} ${s.firstName}` }))}
-          groups={allGroups.map((g) => ({ id: g.id, name: g.name, fee: Number(g.monthlyFee.toString()), level: g.level.name }))}
+          groups={allGroups.map((g) => ({
+            id: g.id,
+            name: g.name,
+            fee: Number(g.monthlyFee.toString()),
+            levelId: g.levelId,
+            level: g.level.name,
+            specialtyId: g.specialtyId,
+            specialty: g.specialty.name,
+            teacher: g.teacher?.name ?? null,
+          }))}
+          initialStudentId={parsedStudentId}
+          latestStudentId={latestStudent?.id ?? null}
         />
       </div>
     </>

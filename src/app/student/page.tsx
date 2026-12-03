@@ -95,6 +95,7 @@ export default async function StudentHome() {
             { href: "/student/schedule", label: "Mon emploi du temps" },
             { href: "/student/attendance", label: "Mes présences" },
             { href: "/student/payments", label: "Mes factures" },
+            { href: "/student/account", label: "Mon compte (email & mot de passe)" },
           ].map((l) => (
             <Link key={l.href} href={l.href} className="rounded-xl border border-line p-3.5 text-sm font-medium hover:bg-slate-50">
               {l.label} →

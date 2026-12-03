@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/session";
 import { canForceDeleteStudent } from "@/lib/collection";
+import { filterPurgeCandidates, getPurgeCandidates, type PurgeFilter } from "@/lib/purge";
+import { defaultStudentPassword, generateStudentEmail } from "@/lib/student-account";
 
 const optional = z.string().trim().optional();
 
@@ -42,7 +44,11 @@ async function syncAccount(schoolId: number, name: string, currentUserId: number
     if (clash) return { error: { accountEmail: ["Cet email est déjà utilisé"] } };
     await db.user.update({
       where: { id: currentUserId },
-      data: { name, email, ...(password ? { password: await bcrypt.hash(password, 10) } : {}) },
+      data: {
+        name,
+        email,
+        ...(password ? { password: await bcrypt.hash(password, 10), mustChangePassword: true } : {}),
+      },
     });
     return { userId: currentUserId };
   }
@@ -50,7 +56,14 @@ async function syncAccount(schoolId: number, name: string, currentUserId: number
   if (!password || password.length < MIN_PW) return { error: { accountPassword: ["8 caractères minimum"] } };
   if (await db.user.findUnique({ where: { email } })) return { error: { accountEmail: ["Cet email est déjà utilisé"] } };
   const user = await db.user.create({
-    data: { schoolId, name, email, role: "STUDENT", password: await bcrypt.hash(password, 10) },
+    data: {
+      schoolId,
+      name,
+      email,
+      role: "STUDENT",
+      password: await bcrypt.hash(password, 10),
+      mustChangePassword: true,
+    },
   });
   return { userId: user.id };
 }
@@ -61,7 +74,14 @@ export async function createStudent(_: StudentFormState, formData: FormData): Pr
   if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors };
   const d = parsed.data;
 
-  const account = await syncAccount(session.schoolId, `${d.firstName} ${d.lastName}`, null, clean(d.accountEmail), d.accountPassword?.trim() || null);
+  // Every new student gets an account. If the admin leaves the account fields
+  // empty, we generate a default email and a simple password (prénom + 1234).
+  const generated = !d.accountEmail || !d.accountPassword;
+  const accountEmail = clean(d.accountEmail) ?? (await generateStudentEmail(session.schoolId, d.firstName, d.lastName));
+  const accountPassword = d.accountPassword?.trim() || defaultStudentPassword(d.firstName);
+  const fullName = `${d.firstName} ${d.lastName}`;
+
+  const account = await syncAccount(session.schoolId, fullName, null, accountEmail, accountPassword);
   if (account.error) return { errors: account.error };
 
   const student = await db.student.create({
@@ -78,9 +98,9 @@ export async function createStudent(_: StudentFormState, formData: FormData): Pr
     },
   });
 
-  await audit(session, "CREATE", "Student", student.id, { name: `${d.firstName} ${d.lastName}`, account: !!account.userId });
+  await audit(session, "CREATE", "Student", student.id, { name: fullName, account: !!account.userId, generated });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/students/${student.id}`);
+  redirect(`/admin/students/${student.id}?created=1${generated ? "&generated=1" : ""}`);
 }
 
 export async function updateStudent(id: number, _: StudentFormState, formData: FormData): Promise<StudentFormState> {
@@ -114,11 +134,14 @@ export async function updateStudent(id: number, _: StudentFormState, formData: F
   redirect(`/admin/students/${id}`);
 }
 
-export async function forceDeleteStudent(id: number, confirmation: string) {
+export async function forceDeleteStudent(id: number, confirmation: string, redirectTo?: string) {
   const session = await requireRole("ADMIN");
   const student = await db.student.findFirst({ where: { id, schoolId: session.schoolId } });
   if (!student) return { ok: false as const, message: "Élève introuvable." };
-  if (confirmation.trim().toUpperCase() !== `${student.lastName.toUpperCase()} ${student.firstName.toUpperCase()}`) {
+  const typed = confirmation.trim().toUpperCase();
+  const firstLast = `${student.firstName} ${student.lastName}`.toUpperCase();
+  const lastFirst = `${student.lastName} ${student.firstName}`.toUpperCase();
+  if (typed !== firstLast && typed !== lastFirst) {
     return { ok: false as const, message: "Confirmation invalide." };
   }
 
@@ -144,7 +167,70 @@ export async function forceDeleteStudent(id: number, confirmation: string) {
     unpaid: check.unpaid,
   });
   revalidatePath("/admin", "layout");
-  redirect("/admin/students");
+  revalidatePath("/admin/students/purge");
+  redirect(redirectTo === "/admin/students/purge" ? redirectTo : "/admin/students");
+}
+
+const BULK_CONFIRMATION = "SUPPRIMER TOUT";
+
+/**
+ * Supprime en une fois tous les élèves éligibles de la liste des impayés +31j.
+ * La confirmation doit être tapée exactement, et chaque élève est revérifié
+ * avant suppression (aucune suppression si le retard est repassé sous 31j).
+ */
+export async function forceDeleteAllStudents(confirmation: string, filter: PurgeFilter) {
+  const session = await requireRole("ADMIN");
+  if (confirmation.trim().toUpperCase() !== BULK_CONFIRMATION) {
+    return { ok: false as const, message: `Tapez « ${BULK_CONFIRMATION} » pour confirmer.` };
+  }
+
+  const candidates = filterPurgeCandidates(await getPurgeCandidates(session.schoolId), filter);
+  if (!candidates.length) {
+    return { ok: false as const, message: "Aucun élève à supprimer avec ce filtre." };
+  }
+
+  let deleted = 0;
+  let skipped = 0;
+
+  for (const candidate of candidates) {
+    const check = await canForceDeleteStudent(candidate.id, session.schoolId);
+    if (!check.ok) {
+      skipped += 1;
+      continue;
+    }
+
+    const student = await db.student.findFirst({ where: { id: candidate.id, schoolId: session.schoolId } });
+    if (!student) {
+      skipped += 1;
+      continue;
+    }
+
+    if (student.userId) await db.student.update({ where: { id: student.id }, data: { userId: null } });
+
+    await db.$transaction(async (tx) => {
+      await tx.attendance.deleteMany({ where: { studentId: student.id } });
+      await tx.payment.deleteMany({ where: { invoice: { studentId: student.id } } });
+      await tx.invoiceLine.deleteMany({ where: { invoice: { studentId: student.id } } });
+      await tx.invoice.deleteMany({ where: { studentId: student.id } });
+      await tx.enrollment.deleteMany({ where: { studentId: student.id } });
+      await tx.notification.deleteMany({ where: { userId: student.userId ?? -1 } });
+      await tx.student.delete({ where: { id: student.id } });
+    });
+
+    await audit(session, "DELETE", "Student", student.id, {
+      name: `${student.firstName} ${student.lastName}`,
+      reason: "BULK_DELETE_UNPAID_OVER_30_DAYS",
+      maxDaysLate: check.maxDaysLate,
+      unpaid: check.unpaid,
+    });
+    deleted += 1;
+  }
+
+  revalidatePath("/admin", "layout");
+  revalidatePath("/admin/students");
+  revalidatePath("/admin/students/purge");
+
+  return { ok: true as const, deleted, skipped };
 }
 
 export async function deleteStudent(id: number) {

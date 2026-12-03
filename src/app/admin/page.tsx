@@ -4,7 +4,8 @@ import { AlertCircle, ArrowRight, CircleCheck, GraduationCap, LayoutGrid, Trendi
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { invoiceStatus, firstOfMonth, isOverdue } from "@/lib/fees";
-import { formatLongDate, timeAgo } from "@/lib/format";
+import { getPurgeSummary } from "@/lib/purge";
+import { formatDH, formatLongDate, timeAgo } from "@/lib/format";
 import { Card, PageHeader } from "@/components/ui";
 import { EnrollmentChart, LevelDonut, type Slice } from "@/components/charts";
 
@@ -55,7 +56,7 @@ export default async function AdminDashboard() {
   const now = new Date();
   const month = firstOfMonth(now);
 
-  const [students, enrollments, invoices, notifications] = await Promise.all([
+  const [students, enrollments, invoices, notifications, purge] = await Promise.all([
     db.student.findMany({ where: { schoolId, archived: false }, select: { registeredAt: true } }),
     db.enrollment.findMany({
       where: { status: "ACTIVE", student: { schoolId, archived: false } },
@@ -66,6 +67,7 @@ export default async function AdminDashboard() {
       include: { payments: true, lines: { include: { enrollment: { include: { group: true } } } } },
     }),
     db.notification.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3 }),
+    getPurgeSummary(schoolId, now),
   ]);
 
   // KPIs
@@ -115,6 +117,26 @@ export default async function AdminDashboard() {
         subtitle="Vue d'ensemble de votre centre"
         action={<p className="text-sm font-medium text-ink">{formatLongDate(now)}</p>}
       />
+
+      {purge.count > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+          <AlertCircle size={20} className="shrink-0 text-rose-600" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-rose-900">
+              {purge.count} élève(s) impayé(s) depuis plus de 31 jours
+            </p>
+            <p className="text-sm text-rose-800">
+              {formatDH(purge.totalUnpaid)} en retard de +31j · retard maximum {purge.maxDaysLate} jour(s) · suppression manuelle
+            </p>
+          </div>
+          <Link
+            href="/admin/students/purge"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
+          >
+            Voir la liste <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={GraduationCap} tint="bg-brand-50 text-brand-600" label="Total élèves" value={total}>

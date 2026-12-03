@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Pencil, RotateCcw, UserMinus, Wallet } from "lucide-react";
+import { AlertCircle, ArrowLeft, Pencil, RotateCcw, UserMinus, UserPlus, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { invoiceStatus, invoiceTotals, statusMeta } from "@/lib/fees";
@@ -12,12 +12,20 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Avatar, Badge, btnGhost, btnPrimary, Card, td, th } from "@/components/ui";
 import { ensureMonthlyInvoice, openInvoiceForMonth } from "../../invoices/actions";
 import { reactivateEnrollment, stopEnrollment } from "../../enrollments/actions";
+import { defaultStudentPassword } from "@/lib/student-account";
 
 export const metadata: Metadata = { title: "Fiche élève" };
 
-export default async function StudentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function StudentDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string; generated?: string }>;
+}) {
   const { schoolId } = await requireRole("ADMIN");
   const id = Number((await params).id);
+  const { created, generated } = await searchParams;
   if (!Number.isInteger(id)) notFound();
 
   const student = await db.student.findFirst({
@@ -68,6 +76,11 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
     });
   }
 
+  const currentCycle = anchor ? cycleAt(anchor, cycleIndexForDate(anchor, now)) : null;
+  const currentInvoiceKey = currentCycle ? monthKey(currentCycle.month) : null;
+  const currentInvoice = currentInvoiceKey ? invoiceByMonth.get(currentInvoiceKey) : null;
+  const currentRemaining = currentInvoice ? invoiceTotals(currentInvoice).remaining : 0;
+
   const cycleRows = [...cycleMap.entries()]
     .map(([key, cycle]) => ({
       key,
@@ -98,11 +111,51 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
               <Wallet size={15} /> Encaisser la période en cours
             </button>
           </form>
+          <Link href={`/admin/enrollments?studentId=${id}`} className={btnGhost}>
+            <UserPlus size={15} /> Inscrire à un groupe
+          </Link>
           <Link href={`/admin/students/${id}/edit`} className={btnGhost}>
             <Pencil size={15} /> Modifier
           </Link>
         </div>
       </Card>
+
+      {created && student.user && (
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <p className="font-semibold text-emerald-900">Compte élève créé</p>
+          <p className="mt-1">
+            Email de connexion : <b>{student.user.email}</b>
+          </p>
+          {generated ? (
+            <p>
+              Mot de passe par défaut : <b>{defaultStudentPassword(student.firstName)}</b> · l&apos;élève devra le
+              changer à sa première connexion.
+            </p>
+          ) : (
+            <p>Mot de passe : celui que vous avez saisi · l&apos;élève devra le changer à sa première connexion.</p>
+          )}
+        </div>
+      )}
+
+      {currentInvoice && currentRemaining > 0 && (
+        <div className="mb-6 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+          <AlertCircle size={20} className="shrink-0 text-rose-600" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-rose-900">
+              Cet élève n&apos;a pas terminé de payer ce mois-ci
+            </p>
+            <p className="text-sm text-rose-800">
+              Restant à encaisser : <b className="text-rose-700">{formatDH(currentRemaining)}</b>
+            </p>
+          </div>
+          <Link
+            href={`/admin/invoices/${currentInvoice.id}`}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
+          >
+            Voir la facture
+          </Link>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5">

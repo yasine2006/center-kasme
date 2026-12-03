@@ -60,14 +60,21 @@ export function StudentForm({ action, backHref = "/admin/students", hasAccount =
         <p className="mb-4 text-xs text-muted">
           Donne à l&apos;élève un accès en lecture seule à ses présences, cours, horaires et factures.
         </p>
+        {!hasAccount && (
+          <p className="mb-4 rounded-lg bg-brand-50 p-3 text-xs text-brand-800">
+            Laissez ces champs vides pour créer le compte automatiquement : un email du type
+            <b> prenom.nom@domaine</b> et un mot de passe simple <b>prenom + 1234</b> sont générés. L&apos;élève devra
+            changer son mot de passe à sa première connexion.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Email de connexion" error={e("accountEmail")}>
+          <Field label={hasAccount ? "Email de connexion" : "Email de connexion (optionnel)"} error={e("accountEmail")}>
             <input name="accountEmail" type="email" defaultValue={defaults.accountEmail ?? ""} placeholder="prenom.nom@school.ma" className={inputCls} />
           </Field>
           <Field
-            label={hasAccount ? "Réinitialiser le mot de passe" : "Mot de passe"}
+            label={hasAccount ? "Réinitialiser le mot de passe" : "Mot de passe (optionnel)"}
             error={e("accountPassword")}
-            hint={hasAccount ? "Laisser vide pour conserver le mot de passe actuel." : "8 caractères minimum."}
+            hint={hasAccount ? "Laisser vide pour conserver le mot de passe actuel." : "Laisser vide pour le mot de passe par défaut. 8 caractères minimum."}
           >
             <input name="accountPassword" type="text" autoComplete="off" className={inputCls} />
           </Field>

@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
+import { getPurgeFlagsForStudents, getPurgeSummary } from "@/lib/purge";
 import { studentSearchWhere } from "@/lib/search";
 import { AutoForm } from "@/components/auto-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Pagination } from "@/components/pagination";
 import { Avatar, Badge, Card, inputCls, PageHeader, selectCls, td, th, type Tone } from "@/components/ui";
 import { deleteStudent } from "./actions";
+import { PurgeStudentButton } from "./purge/purge-button";
 
 export const metadata: Metadata = { title: "Élèves" };
 
@@ -37,7 +39,7 @@ export default async function StudentsPage({
     ...(await studentSearchWhere(q, schoolId)),
   };
 
-  const [students, total, specialties] = await Promise.all([
+  const [students, total, specialties, purge] = await Promise.all([
     db.student.findMany({
       where,
       include: { enrollments: { where: { status: "ACTIVE" }, include: { group: { include: { specialty: true } } } } },
@@ -47,19 +49,33 @@ export default async function StudentsPage({
     }),
     db.student.count({ where }),
     db.specialty.findMany({ where: { schoolId }, orderBy: { name: "asc" } }),
+    getPurgeSummary(schoolId),
   ]);
+
+  const purgeFlags = await getPurgeFlagsForStudents(schoolId, students.map((s) => s.id));
 
   return (
     <>
       <PageHeader
         title="Gestion des élèves"
         action={
-          <Link
-            href="/admin/students/new"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
-          >
-            <Plus size={16} /> Ajouter un élève
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {purge.count > 0 && (
+              <Link
+                href="/admin/students/purge"
+                className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
+                title={`${purge.count} élève(s) avec un impayé de plus de 31 jours`}
+              >
+                <AlertTriangle size={16} /> {purge.count} à supprimer
+              </Link>
+            )}
+            <Link
+              href="/admin/students/new"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
+            >
+              <Plus size={16} /> Ajouter un élève
+            </Link>
+          </div>
         }
       />
 
@@ -103,6 +119,7 @@ export default async function StudentsPage({
               {students.map((s) => {
                 const full = `${s.firstName} ${s.lastName}`;
                 const st = status[s.status]!;
+                const flag = purgeFlags.get(s.id);
                 return (
                   <tr key={s.id} className="transition hover:bg-slate-50/60">
                     <td className={td}>
@@ -130,7 +147,14 @@ export default async function StudentsPage({
                     <td className={td}>{s.parentName ?? "—"}</td>
                     <td className={`${td} whitespace-nowrap`}>{s.parentPhone ?? "—"}</td>
                     <td className={td}>
-                      <Badge tone={st.tone}>{st.label}</Badge>
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge tone={st.tone}>{st.label}</Badge>
+                        {flag && (
+                          <span title={`${flag.maxDaysLate} jour(s) de retard · ${flag.unpaid} DH impayés`}>
+                            <Badge tone="red">Impayé +31j</Badge>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className={td}>
                       <div className="flex justify-end gap-1.5">
@@ -140,15 +164,26 @@ export default async function StudentsPage({
                         <Link href={`/admin/students/${s.id}`} aria-label="Voir la fiche" title="Voir la fiche" className="rounded-md bg-slate-100 p-1.5 text-slate-600 hover:bg-slate-200">
                           <Eye size={15} />
                         </Link>
-                        <form action={deleteStudent.bind(null, s.id)}>
-                          <ConfirmButton
-                            label="Supprimer"
-                            message={`Supprimer ${full} ? Ses inscriptions et factures seront aussi supprimées.`}
-                            className="rounded-md bg-rose-50 p-1.5 text-rose-500 hover:bg-rose-100"
-                          >
-                            <Trash2 size={15} />
-                          </ConfirmButton>
-                        </form>
+                        {flag ? (
+                          <PurgeStudentButton
+                            studentId={s.id}
+                            fullName={full}
+                            maxDaysLate={flag.maxDaysLate}
+                            unpaid={flag.unpaid}
+                            compact
+                            redirectTo="/admin/students"
+                          />
+                        ) : (
+                          <form action={deleteStudent.bind(null, s.id)}>
+                            <ConfirmButton
+                              label="Supprimer"
+                              message={`Supprimer ${full} ? Ses inscriptions et factures seront aussi supprimées.`}
+                              className="rounded-md bg-rose-50 p-1.5 text-rose-500 hover:bg-rose-100"
+                            >
+                              <Trash2 size={15} />
+                            </ConfirmButton>
+                          </form>
+                        )}
                       </div>
                     </td>
                   </tr>

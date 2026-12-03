@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarDays, House, Wallet, BookOpen } from "lucide-react";
+import { CalendarCheck, CalendarDays, House, Settings, Wallet, BookOpen } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 
 const items = [
@@ -7,11 +7,12 @@ const items = [
   { href: "/student/schedule", label: "Horaires", icon: CalendarDays },
   { href: "/student/attendance", label: "Présences", icon: CalendarCheck },
   { href: "/student/payments", label: "Paiements", icon: Wallet },
+  { href: "/student/account", label: "Compte", icon: Settings },
 ];
 
 export function StudentNav({ unread }: { unread: number }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-md grid-cols-6 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
       {items.map(({ href, label, icon: Icon, exact }) => (
         <NavLink
           key={href}
