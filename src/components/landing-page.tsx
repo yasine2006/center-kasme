@@ -58,20 +58,20 @@ const languages = [
     popular: true,
   },
   {
-    flag: "🇫🇷",
-    name: "Français",
-    tagline: "Communication & Perfectionnement",
-    detail: "Maîtrisez la grammaire, la rédaction et l'expression orale sans hésitation.",
-    levels: "A1 → C1",
-    popular: false,
-  },
-  {
     flag: "🇩🇪",
     name: "Allemand",
     tagline: "Carrière, Études & Ausbildungs",
     detail: "Acquérez les compétences indispensables pour vos démarches en Allemagne.",
     levels: "A1 → B2",
     popular: true,
+  },
+  {
+    flag: "🇫🇷",
+    name: "Français",
+    tagline: "Communication & Perfectionnement",
+    detail: "Maîtrisez la grammaire, la rédaction et l'expression orale sans hésitation.",
+    levels: "A1 → C1",
+    popular: false,
   },
   {
     flag: "🇪🇸",
@@ -216,7 +216,7 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
               <Sparkles className="h-3 w-3" /> Inscriptions ouvertes 2026
             </span>
             <span className="text-slate-300 hidden md:inline">
-              Nouveaux groupes d&apos;anglais, d&apos;allemand et de français, ainsi que des sessions de certification.
+              Nouveaux groupes d&apos;Anglais, d&apos;Allemand et de Français, ainsi que des sessions de certification.
             </span>
           </div>
           <div className="flex items-center gap-4 text-slate-400 text-[11px]">
@@ -404,7 +404,7 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
                 <p className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed animate-fade-up delay-200">
                   Bienvenue à{" "}
                   <span className="text-white font-semibold">{schoolName}</span>. Programmes immersifs en{" "}
-                  <span className="text-elite-gold font-semibold">anglais, allemand, français, espagnol et italien</span>,
+                  <span className="text-elite-gold font-semibold">Anglais, Allemand, Français, Espagnol et Italien</span>,
                   et préparation intensive aux certifications internationales.
                 </p>
 
@@ -457,8 +457,8 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
                   <span className="text-[11px] text-slate-500 font-medium mr-1">Langues :</span>
                   {[
                     { flag: "🇬🇧", name: "Anglais" },
-                    { flag: "🇫🇷", name: "Français" },
                     { flag: "🇩🇪", name: "Allemand" },
+                    { flag: "🇫🇷", name: "Français" },
                     { flag: "🇪🇸", name: "Espagnol" },
                     { flag: "🇮🇹", name: "Italien" },
                   ].map(({ flag, name }) => (
@@ -637,9 +637,9 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
                   <div className="mt-6 pt-5 border-t border-slate-200/80 flex items-center justify-between">
                     <span className="text-xs font-medium text-slate-500">Cours enfants et adultes</span>
                     <a
-                      href={`https://wa.me/${waNumber}?text=Bonjour%2C%20je%20souhaite%20m'inscrire%20au%20cours%20de%20${encodeURIComponent(
-                        item.name
-                      )}.`}
+                      href={`https://wa.me/${waNumber}?text=Bonjour%2C%20je%20souhaite%20m'inscrire%20au%20cours%20${
+                        /^[aeiou]/i.test(item.name) ? "d'" : "de%20"
+                      }${encodeURIComponent(item.name)}.`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-950 group-hover:text-brand-600 transition-colors"
@@ -818,7 +818,7 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/images/cours.jpg"
-                    alt="Professeur et élèves en cours d'anglais"
+                    alt="Professeur et élèves en cours d'Anglais"
                     className="w-full h-56 sm:h-64 rounded-2xl object-cover shadow-lg border border-slate-200"
                   />
                 </div>
