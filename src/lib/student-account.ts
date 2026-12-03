@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { pickStudentEmailDomain } from "@/lib/student-email";
 
 /** "Élodie Nkosi" → "elodie.nkosi" (ASCII, lowercase, safe for an email local part). */
 export function accountSlug(value: string) {
@@ -22,12 +23,27 @@ export function defaultStudentPassword(firstName: string) {
 }
 
 /**
- * Builds a unique default login email like `prenom.nom@domaine`, using the
- * school email domain when available (fallback: `eleve.local`).
+ * Builds a unique default login email like `prenom.nom@domaine`.
+ *
+ * The domain comes from the school's own address, or from an admin account when
+ * the school only has a consumer mailbox (Gmail…), with `eleve.local` as the
+ * last resort. `STUDENT_EMAIL_DOMAIN` can force a specific domain.
  */
 export async function generateStudentEmail(schoolId: number, firstName: string, lastName: string) {
-  const school = await db.school.findUnique({ where: { id: schoolId }, select: { email: true } });
-  const domain = school?.email?.split("@")[1]?.trim().toLowerCase() || "eleve.local";
+  const [school, admins] = await Promise.all([
+    db.school.findUnique({ where: { id: schoolId }, select: { email: true } }),
+    db.user.findMany({
+      where: { schoolId, role: "ADMIN" },
+      orderBy: { id: "asc" },
+      take: 5,
+      select: { email: true },
+    }),
+  ]);
+  const domain = pickStudentEmailDomain(
+    school?.email,
+    admins.map((admin) => admin.email),
+    process.env.STUDENT_EMAIL_DOMAIN,
+  );
   const base = [accountSlug(firstName), accountSlug(lastName)].filter(Boolean).join(".") || "eleve";
 
   for (let i = 1; i <= 100; i += 1) {
