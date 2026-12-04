@@ -93,24 +93,33 @@ export async function ensureInvoiceForCycle(
   const active = enrollmentsBillableFor(enrollments, cycle.end);
   if (!active.length) return null;
 
-  return tx.invoice
-    .create({
-      data: {
-        studentId,
-        month: cycle.month,
-        periodStart: cycle.start,
-        periodEnd: cycle.end,
-        // Échéance = monthlyDueDate(ancre d'inscription, cycle.month), calculée dans cycleAt().
-        dueDate: cycle.dueDate,
-        lines: { create: active.map((e) => ({ enrollmentId: e.id, label: e.group.name, amount: e.monthlyFee })) },
-      },
-    })
-    .catch(async (error) => {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        return tx.invoice.findUnique({ where: { studentId_month: { studentId, month: cycle.month } } });
-      }
-      throw error;
-    });
+  return tx.invoice.create({
+    data: {
+      studentId,
+      month: cycle.month,
+      periodStart: cycle.start,
+      periodEnd: cycle.end,
+      // Échéance = monthlyDueDate(ancre d'inscription, cycle.month), calculée dans cycleAt().
+      dueDate: cycle.dueDate,
+      lines: { create: active.map((e) => ({ enrollmentId: e.id, label: e.group.name, amount: e.monthlyFee })) },
+    },
+  });
+}
+
+/**
+ * Retries a write once when it lost a race against a concurrent insert of the
+ * same invoice (unique `studentId_month`). The second attempt sees the row that
+ * the other request created and returns it instead of failing.
+ */
+export async function withUniqueRetry<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return work();
+    }
+    throw error;
+  }
 }
 
 /**
@@ -136,10 +145,12 @@ export async function ensureCurrentInvoice(studentId: number, now = new Date()) 
   if (!active.length) return null;
 
   const cycle = cycleForDate(anchor, now);
-  return db.$transaction((tx) => ensureInvoiceForCycle(tx, studentId, cycle, active), {
-    maxWait: 5000,
-    timeout: 15000,
-  });
+  return withUniqueRetry(() =>
+    db.$transaction((tx) => ensureInvoiceForCycle(tx, studentId, cycle, active), {
+      maxWait: 5000,
+      timeout: 15000,
+    }),
+  );
 }
 
 type Planned = { studentId: number; cycle: BillingCycle; enrollments: EnrollmentForBilling[] };
@@ -235,19 +246,32 @@ export async function countMissingInvoices(schoolId: number, upTo = new Date()) 
   return count;
 }
 
+/** Keeps each transaction small so a long backfill can make progress in batches. */
+const INVOICE_BATCH_SIZE = 100;
+
 export async function generateMissingInvoices(schoolId?: number, upTo = new Date()) {
   const plan = await planMissing(schoolId, upTo);
   if (!plan.length) return 0;
 
+  // Commit in small batches: on a big first run (many students × up to 12
+  // months), a serverless timeout must not roll back everything. The remaining
+  // invoices are picked up by the next call.
   let created = 0;
-  await db.$transaction(
-    async (tx) => {
-      for (const item of plan) {
-        const invoice = await ensureInvoiceForCycle(tx, item.studentId, item.cycle, item.enrollments);
-        if (invoice) created++;
-      }
-    },
-    { maxWait: 5000, timeout: 60_000 },
-  );
+  for (let offset = 0; offset < plan.length; offset += INVOICE_BATCH_SIZE) {
+    const batch = plan.slice(offset, offset + INVOICE_BATCH_SIZE);
+    created += await withUniqueRetry(() =>
+      db.$transaction(
+        async (tx) => {
+          let count = 0;
+          for (const item of batch) {
+            const invoice = await ensureInvoiceForCycle(tx, item.studentId, item.cycle, item.enrollments);
+            if (invoice) count++;
+          }
+          return count;
+        },
+        { maxWait: 5000, timeout: 20_000 },
+      ),
+    );
+  }
   return created;
 }

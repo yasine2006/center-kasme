@@ -104,7 +104,8 @@ export function PurgeAllButton({
 
             <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
               Cette action supprime <b>{count} élève(s)</b> correspondant au filtre actuel, avec leurs inscriptions,
-              factures, paiements, présences et comptes. Les écritures de journal restent conservées.
+              factures, paiements, présences et comptes. Les comptes de connexion sont désactivés et libérés, les
+              écritures de journal restent conservées.
             </p>
 
             <form onSubmit={onSubmit} className="mt-4 space-y-3">

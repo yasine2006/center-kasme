@@ -125,7 +125,7 @@ export type PurgeFilter = { q?: string; status?: string };
 
 /** Applique la recherche / le filtre de statut à une liste de candidats. */
 export function filterPurgeCandidates(candidates: PurgeCandidate[], filter: PurgeFilter): PurgeCandidate[] {
-  const tokens = (filter.q ?? "")
+  const tokens = String(filter.q ?? "")
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);

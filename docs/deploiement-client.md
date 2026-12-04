@@ -131,6 +131,9 @@ git push -u origin main
 | `DATABASE_URL` | URL Neon **pooled** (`-pooler`) | oui |
 | `AUTH_SECRET` | secret aléatoire (32 octets base64) | oui |
 | `CRON_SECRET` | autre secret aléatoire | oui |
+| `STUDENT_EMAIL_DOMAIN` | domaine des emails élèves (ex. `center.ma`) | non |
+
+`STUDENT_EMAIL_DOMAIN` force le domaine des comptes élèves créés automatiquement. Sans cette variable, l'application prend le domaine de l'email du centre, sinon celui du compte admin (les boîtes grand public type Gmail/Yahoo sont ignorées), et `eleve.local` en dernier recours. La modifier ne touche pas les comptes déjà créés : l'élève peut changer son email depuis son espace personnel, et l'admin depuis la fiche élève.
 
 Générer un secret :
 

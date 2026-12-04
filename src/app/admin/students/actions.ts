@@ -6,10 +6,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { logError } from "@/lib/logger";
 import { requireRole } from "@/lib/session";
 import { canForceDeleteStudent } from "@/lib/collection";
 import { filterPurgeCandidates, getPurgeCandidates, type PurgeFilter } from "@/lib/purge";
-import { defaultStudentPassword, generateStudentEmail } from "@/lib/student-account";
+import { defaultStudentPassword, generateStudentEmail, releaseStudentAccount } from "@/lib/student-account";
 
 const optional = z.string().trim().optional();
 
@@ -76,7 +77,8 @@ export async function createStudent(_: StudentFormState, formData: FormData): Pr
 
   // Every new student gets an account. If the admin leaves the account fields
   // empty, we generate a default email and a simple password (prénom + 1234).
-  const generated = !d.accountEmail || !d.accountPassword;
+  const emailGenerated = !d.accountEmail;
+  const passwordGenerated = !d.accountPassword?.trim();
   const accountEmail = clean(d.accountEmail) ?? (await generateStudentEmail(session.schoolId, d.firstName, d.lastName));
   const accountPassword = d.accountPassword?.trim() || defaultStudentPassword(d.firstName);
   const fullName = `${d.firstName} ${d.lastName}`;
@@ -98,9 +100,14 @@ export async function createStudent(_: StudentFormState, formData: FormData): Pr
     },
   });
 
-  await audit(session, "CREATE", "Student", student.id, { name: fullName, account: !!account.userId, generated });
+  await audit(session, "CREATE", "Student", student.id, {
+    name: fullName,
+    account: !!account.userId,
+    emailGenerated,
+    passwordGenerated,
+  });
   revalidatePath("/admin", "layout");
-  redirect(`/admin/students/${student.id}?created=1${generated ? "&generated=1" : ""}`);
+  redirect(`/admin/students/${student.id}?created=1${passwordGenerated ? "&generated=1" : ""}`);
 }
 
 export async function updateStudent(id: number, _: StudentFormState, formData: FormData): Promise<StudentFormState> {
@@ -148,17 +155,20 @@ export async function forceDeleteStudent(id: number, confirmation: string, redir
   const check = await canForceDeleteStudent(id, session.schoolId);
   if (!check.ok) return { ok: false as const, message: check.reason };
 
-  if (student.userId) await db.student.update({ where: { id }, data: { userId: null } });
-
-  await db.$transaction(async (tx) => {
-    await tx.attendance.deleteMany({ where: { studentId: id } });
-    await tx.payment.deleteMany({ where: { invoice: { studentId: id } } });
-    await tx.invoiceLine.deleteMany({ where: { invoice: { studentId: id } } });
-    await tx.invoice.deleteMany({ where: { studentId: id } });
-    await tx.enrollment.deleteMany({ where: { studentId: id } });
-    await tx.notification.deleteMany({ where: { userId: student.userId ?? -1 } });
-    await tx.student.delete({ where: { id } });
-  });
+  try {
+    await db.$transaction(async (tx) => {
+      await releaseStudentAccount(tx, student.userId);
+      await tx.attendance.deleteMany({ where: { studentId: id } });
+      await tx.payment.deleteMany({ where: { invoice: { studentId: id } } });
+      await tx.invoiceLine.deleteMany({ where: { invoice: { studentId: id } } });
+      await tx.invoice.deleteMany({ where: { studentId: id } });
+      await tx.enrollment.deleteMany({ where: { studentId: id } });
+      await tx.student.delete({ where: { id } });
+    });
+  } catch (error) {
+    logError("admin.students.forceDelete", error, { studentId: id });
+    return { ok: false as const, message: "Suppression impossible : réessayez dans un instant." };
+  }
 
   await audit(session, "DELETE", "Student", id, {
     name: `${student.firstName} ${student.lastName}`,
@@ -205,17 +215,21 @@ export async function forceDeleteAllStudents(confirmation: string, filter: Purge
       continue;
     }
 
-    if (student.userId) await db.student.update({ where: { id: student.id }, data: { userId: null } });
-
-    await db.$transaction(async (tx) => {
-      await tx.attendance.deleteMany({ where: { studentId: student.id } });
-      await tx.payment.deleteMany({ where: { invoice: { studentId: student.id } } });
-      await tx.invoiceLine.deleteMany({ where: { invoice: { studentId: student.id } } });
-      await tx.invoice.deleteMany({ where: { studentId: student.id } });
-      await tx.enrollment.deleteMany({ where: { studentId: student.id } });
-      await tx.notification.deleteMany({ where: { userId: student.userId ?? -1 } });
-      await tx.student.delete({ where: { id: student.id } });
-    });
+    try {
+      await db.$transaction(async (tx) => {
+        await releaseStudentAccount(tx, student.userId);
+        await tx.attendance.deleteMany({ where: { studentId: student.id } });
+        await tx.payment.deleteMany({ where: { invoice: { studentId: student.id } } });
+        await tx.invoiceLine.deleteMany({ where: { invoice: { studentId: student.id } } });
+        await tx.invoice.deleteMany({ where: { studentId: student.id } });
+        await tx.enrollment.deleteMany({ where: { studentId: student.id } });
+        await tx.student.delete({ where: { id: student.id } });
+      });
+    } catch (error) {
+      logError("admin.students.bulkPurge", error, { studentId: student.id });
+      skipped += 1;
+      continue;
+    }
 
     await audit(session, "DELETE", "Student", student.id, {
       name: `${student.firstName} ${student.lastName}`,
@@ -238,8 +252,15 @@ export async function deleteStudent(id: number) {
   const student = await db.student.findFirst({ where: { id, schoolId: session.schoolId } });
   if (!student) return;
 
-  if (student.userId) await db.student.update({ where: { id }, data: { userId: null } });
-  await db.student.delete({ where: { id } });
+  try {
+    await db.$transaction(async (tx) => {
+      await releaseStudentAccount(tx, student.userId);
+      await tx.student.delete({ where: { id } });
+    });
+  } catch (error) {
+    logError("admin.students.delete", error, { studentId: id });
+    return;
+  }
   await audit(session, "DELETE", "Student", id, { name: `${student.firstName} ${student.lastName}` });
   revalidatePath("/admin", "layout");
 }

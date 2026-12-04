@@ -59,8 +59,8 @@ export default async function PurgeStudentsPage({
           <p className="mt-1">
             Cette liste est mise à jour automatiquement, mais <b>aucune suppression n&apos;est automatique</b>. Une
             suppression individuelle demande de taper le nom complet de l&apos;élève ; la suppression groupée demande de
-            taper <b>SUPPRIMER TOUT</b>. Les deux effacent inscriptions, factures, paiements et présences, mais
-            l&apos;écriture d&apos;audit est conservée.
+            taper <b>SUPPRIMER TOUT</b>. Les deux effacent inscriptions, factures, paiements et présences ; le compte de
+            connexion de l&apos;élève est désactivé et son email libéré. L&apos;écriture d&apos;audit est conservée.
           </p>
         </div>
       </div>

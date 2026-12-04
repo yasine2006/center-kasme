@@ -36,7 +36,13 @@ export async function createEnrollment(_: EnrollFormState, formData: FormData): 
   const existing = await db.enrollment.findUnique({ where: { studentId_groupId: { studentId: student.id, groupId: group.id } } });
   if (existing) {
     if (existing.status === "STOPPED") {
-      await db.enrollment.update({ where: { id: existing.id }, data: { status: "ACTIVE", stoppedAt: null, monthlyFee: group.monthlyFee } });
+      // Restart billing from today: a reactivated enrollment must not create
+      // invoices for the months it was stopped (the cron only looks at
+      // `startedAt`, so leaving the original date would back-bill the gap).
+      await db.enrollment.update({
+        where: { id: existing.id },
+        data: { status: "ACTIVE", stoppedAt: null, startedAt: new Date(), monthlyFee: group.monthlyFee },
+      });
     } else {
       return { errors: { groupId: ["Cet élève est déjà inscrit dans ce groupe"] } };
     }
@@ -73,7 +79,7 @@ export async function reactivateEnrollment(id: number) {
   const e = await db.enrollment.findFirst({ where: { id, student: { schoolId: session.schoolId } } });
   if (!e) return;
 
-  await db.enrollment.update({ where: { id }, data: { status: "ACTIVE", stoppedAt: null } });
+  await db.enrollment.update({ where: { id }, data: { status: "ACTIVE", stoppedAt: null, startedAt: new Date() } });
   try {
     await ensureCurrentInvoice(e.studentId);
   } catch (error) {

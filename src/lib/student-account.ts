@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pickStudentEmailDomain } from "@/lib/student-email";
 
@@ -54,4 +55,27 @@ export async function generateStudentEmail(schoolId: number, firstName: string, 
   }
 
   return `${base}.${Date.now()}@${domain}`;
+}
+
+/**
+ * Detaches the login account of a student that is being deleted:
+ * - the account is deactivated so the credentials can never be used again;
+ * - its email is moved to a non-routable placeholder, which frees the real
+ *   address for a future registration and prevents it from blocking a new one;
+ * - the row is kept (not deleted) so the audit log keeps a valid actor.
+ *
+ * Must be called inside the same transaction that deletes the Student row.
+ * Uses `updateMany` so it stays idempotent (e.g. a retried deletion).
+ */
+export async function releaseStudentAccount(tx: Prisma.TransactionClient, userId: number | null) {
+  if (!userId) return;
+  await tx.user.updateMany({
+    where: { id: userId },
+    data: {
+      active: false,
+      email: `deleted+${userId}@deleted.invalid`,
+      mustChangePassword: false,
+    },
+  });
+  await tx.notification.deleteMany({ where: { userId } });
 }

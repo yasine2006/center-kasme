@@ -15,8 +15,10 @@ import {
   generateMissingInvoices,
   monthKey,
   parseMonthKey,
+  withUniqueRetry,
 } from "@/lib/invoicing";
 import { formatDH, formatPeriod } from "@/lib/format";
+import { logError } from "@/lib/logger";
 import { requireRole } from "@/lib/session";
 import { REMINDER_TITLE } from "@/lib/reminders";
 
@@ -39,6 +41,10 @@ export async function recordPayment(invoiceId: number, _: PayState, formData: Fo
 
   const result = await db.$transaction(
     async (tx) => {
+      // Lock the invoice row so two simultaneous payments on the same invoice
+      // cannot both pass the "remaining" check and overpay it.
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM "Invoice" WHERE id = ${invoiceId} FOR UPDATE`);
+
       const invoice = await tx.invoice.findFirst({
         where: { id: invoiceId, student: { schoolId: session.schoolId } },
         include: { lines: true, payments: true, student: true },
@@ -92,33 +98,39 @@ export async function recordPayment(invoiceId: number, _: PayState, formData: Fo
   const { invoice, payment, label } = result;
   const totals = invoiceTotals(invoice);
 
-  // in-app notification for the student, if their account is linked
+  // in-app notification for the student, if their account is linked.
+  // A notification failure must never make an already-recorded payment look
+  // failed (the admin would retry and pay twice).
   if (invoice.student.userId) {
-    const newRemaining = Math.max(0, totals.remaining - parsed.data.amount);
-    const fullyPaid = newRemaining <= 0.005;
+    try {
+      const newRemaining = Math.max(0, totals.remaining - parsed.data.amount);
+      const fullyPaid = newRemaining <= 0.005;
 
-    // Remove any stale unread reminder notifications for this student
-    // (the invoice is now paid or partially paid — avoid confusion).
-    await db.notification.deleteMany({
-      where: { userId: invoice.student.userId, title: REMINDER_TITLE, readAt: null },
-    });
+      // Remove any stale unread reminder notifications for this student
+      // (the invoice is now paid or partially paid — avoid confusion).
+      await db.notification.deleteMany({
+        where: { userId: invoice.student.userId, title: REMINDER_TITLE, readAt: null },
+      });
 
-    if (fullyPaid) {
-      await db.notification.create({
-        data: {
-          userId: invoice.student.userId,
-          title: "Mois réglé",
-          body: `Votre facture de la période ${formatPeriod(invoice.periodStart, invoice.periodEnd)} est entièrement payée. Merci !`,
-        },
-      });
-    } else {
-      await db.notification.create({
-        data: {
-          userId: invoice.student.userId,
-          title: "Paiement reçu",
-          body: `Un paiement de ${formatDH(parsed.data.amount)}${label ? ` (${label})` : ""} a été enregistré. Reste à payer : ${formatDH(newRemaining)}.`,
-        },
-      });
+      if (fullyPaid) {
+        await db.notification.create({
+          data: {
+            userId: invoice.student.userId,
+            title: "Mois réglé",
+            body: `Votre facture de la période ${formatPeriod(invoice.periodStart, invoice.periodEnd)} est entièrement payée. Merci !`,
+          },
+        });
+      } else {
+        await db.notification.create({
+          data: {
+            userId: invoice.student.userId,
+            title: "Paiement reçu",
+            body: `Un paiement de ${formatDH(parsed.data.amount)}${label ? ` (${label})` : ""} a été enregistré. Reste à payer : ${formatDH(newRemaining)}.`,
+          },
+        });
+      }
+    } catch (error) {
+      logError("admin.invoices.paymentNotification", error, { invoiceId, paymentId: payment.id });
     }
   }
 
@@ -166,9 +178,11 @@ export async function openInvoiceForMonth(studentId: number, rawMonth: string) {
 
   const active = student.enrollments.filter((e) => e.status === "ACTIVE");
   const existing = await db.invoice.findUnique({ where: { studentId_month: { studentId, month: cycle.month } } });
-  const invoice = await db.$transaction(
-    (tx) => ensureInvoiceForCycle(tx, studentId, cycle, active),
-    { maxWait: 5000, timeout: 15000 },
+  const invoice = await withUniqueRetry(() =>
+    db.$transaction(
+      (tx) => ensureInvoiceForCycle(tx, studentId, cycle, active),
+      { maxWait: 5000, timeout: 15000 },
+    ),
   );
 
   if (!invoice) {
@@ -202,9 +216,11 @@ export async function ensureMonthlyInvoice(studentId: number) {
   const cycle = cycleForDate(anchor, new Date());
   const active = student.enrollments.filter((e) => e.status === "ACTIVE");
   const existing = await db.invoice.findUnique({ where: { studentId_month: { studentId, month: cycle.month } } });
-  const invoice = await db.$transaction(
-    (tx) => ensureInvoiceForCycle(tx, studentId, cycle, active),
-    { maxWait: 5000, timeout: 15000 },
+  const invoice = await withUniqueRetry(() =>
+    db.$transaction(
+      (tx) => ensureInvoiceForCycle(tx, studentId, cycle, active),
+      { maxWait: 5000, timeout: 15000 },
+    ),
   );
 
   if (!invoice) redirect(`/admin/enrollments?studentId=${studentId}`); // nothing to bill yet

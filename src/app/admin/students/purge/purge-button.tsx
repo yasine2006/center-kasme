@@ -95,8 +95,8 @@ export function PurgeStudentButton({
         </div>
 
         <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
-          Cette action supprime l&apos;élève, ses inscriptions, factures, paiements, présences et son compte. Les
-          écritures de journal restent conservées. <b>Action irréversible.</b>
+          Cette action supprime l&apos;élève, ses inscriptions, factures, paiements et présences. Son compte de connexion
+          est désactivé et son email libéré ; les écritures de journal restent conservées. <b>Action irréversible.</b>
         </p>
 
         <form onSubmit={onSubmit} className="mt-4 space-y-3">

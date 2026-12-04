@@ -37,8 +37,8 @@ export function ForceDeleteStudent({ studentId, fullName, maxDaysLate }: { stude
         <div className="flex-1">
           <p className="text-sm font-semibold text-rose-900">Suppression irréversible</p>
           <p className="mt-1 text-sm text-rose-800">
-            Impayé depuis <b>{maxDaysLate} jour(s)</b>. Cette action supprime l&apos;élève, ses inscriptions, factures, paiements, présences
-            et son compte. <b>Les écritures de journal restent conservées.</b>
+            Impayé depuis <b>{maxDaysLate} jour(s)</b>. Cette action supprime l&apos;élève, ses inscriptions, factures, paiements et présences.
+            Son compte de connexion est désactivé et son email libéré. <b>Les écritures de journal restent conservées.</b>
           </p>
           <form onSubmit={onSubmit} className="mt-3 space-y-3">
             <div>

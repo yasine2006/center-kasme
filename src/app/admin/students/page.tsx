@@ -177,7 +177,7 @@ export default async function StudentsPage({
                           <form action={deleteStudent.bind(null, s.id)}>
                             <ConfirmButton
                               label="Supprimer"
-                              message={`Supprimer ${full} ? Ses inscriptions et factures seront aussi supprimées.`}
+                              message={`Supprimer ${full} ? Ses inscriptions et factures seront aussi supprimées et son compte de connexion désactivé.`}
                               className="rounded-md bg-rose-50 p-1.5 text-rose-500 hover:bg-rose-100"
                             >
                               <Trash2 size={15} />
