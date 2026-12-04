@@ -225,12 +225,20 @@ Attendu : `200` avec un résumé JSON (`{"ok":true,"generated":0,...}` tant qu'i
 ## 7. Sauvegarde et exploitation
 
 - **Neon** : activer la restauration à un instant donné (PITR) si disponible sur le plan.
-- **Dump manuel** :
+- **Dump manuel** (sauvegarde complète, à conserver hors du serveur) :
 
 ```powershell
-pg_dump "postgresql://USER:PASSWORD@ep-xxx.region.aws.neon.tech/neondb?sslmode=require" -Fc -f backup.dump
+pg_dump "postgresql://USER:PASSWORD@ep-xxx.region.aws.neon.tech/neondb?sslmode=require" --format=custom --file=backup.dump
 ```
 
+- **Restauration** : restaurer de préférence dans une base vide (Neon → nouvelle branche/base), puis vérifier les compteurs avant de basculer :
+
+```powershell
+pg_restore --dbname="postgresql://USER:PASSWORD@ep-xxx.region.aws.neon.tech/neondb_restore?sslmode=require" --no-owner backup.dump
+```
+
+- **Test de restauration** : une sauvegarde n'est fiable que si elle a déjà été restaurée. Faire un essai au moins une fois après la mise en service, et vérifier le nombre d'élèves / factures / utilisateurs.
+- **Limitation de débit** : la protection anti-brute-force du login est stockée en mémoire, par instance serverless. Elle ralentit les attaques mais ne constitue pas un quota global ; pour un quota strict, ajouter un rate limit au niveau Vercel (WAF) ou un stockage partagé.
 - **Rotation des secrets** : changer `AUTH_SECRET` déconnecte tous les utilisateurs (normal). Changer `CRON_SECRET` impose de mettre à jour le cron.
 - **Mises à jour** : `npm run db:deploy` sur l'URL **directe** avant de redéployer sur Vercel.
 
