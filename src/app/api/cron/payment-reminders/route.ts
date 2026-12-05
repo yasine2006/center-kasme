@@ -2,6 +2,9 @@ import { db } from "@/lib/db";
 import { createRequestId, logError, REQUEST_ID_HEADER } from "@/lib/logger";
 import { sendOverdueReminders } from "@/lib/reminders";
 import { requireSecret, safeEqual } from "@/lib/secrets";
+import { sendDueDateWhatsAppReminders } from "@/lib/whatsapp-reminders";
+
+export const maxDuration = 60;
 
 function isAuthorized(req: Request, secret: string) {
   const header = req.headers.get("authorization") ?? "";
@@ -31,13 +34,20 @@ async function run(req: Request) {
 
     const schools = await db.school.findMany({ select: { id: true } });
     let sent = 0;
+    const whatsapp = { candidates: 0, sent: 0, dryRun: 0, failed: 0, skipped: 0 };
 
     for (const school of schools) {
       sent += await sendOverdueReminders(school.id);
+      const summary = await sendDueDateWhatsAppReminders(school.id);
+      whatsapp.candidates += summary.candidates;
+      whatsapp.sent += summary.sent;
+      whatsapp.dryRun += summary.dryRun;
+      whatsapp.failed += summary.failed;
+      whatsapp.skipped += summary.skipped;
     }
 
     return Response.json(
-      { ok: true, sent, at: new Date().toISOString(), requestId },
+      { ok: true, sent, whatsapp, at: new Date().toISOString(), requestId },
       { headers: { [REQUEST_ID_HEADER]: requestId } },
     );
   } catch (error) {

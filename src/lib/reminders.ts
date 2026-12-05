@@ -5,6 +5,7 @@ import { invoiceTotals } from "@/lib/fees";
 import { formatDH, formatPeriod } from "@/lib/format";
 import { addMonthsClamped, billingAnchor, cycleForMonth, enrollmentsBillableFor, monthKey, monthStart } from "@/lib/invoicing";
 import { enrollmentAnchor, isDueAsOf, lateDaysForMonth, monthlyDueDate } from "@/lib/late-days";
+import { normalizeWhatsAppPhone } from "@/lib/whatsapp-message";
 
 export const REMINDER_TITLE = "Rappel de paiement";
 
@@ -40,15 +41,6 @@ export type ReminderRow = {
 };
 
 const startOfDay = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-
-function normalizePhone(raw: string | null) {
-  if (!raw) return null;
-  let digits = raw.replace(/[^\d+]/g, "");
-  if (digits.startsWith("+")) digits = digits.slice(1);
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.startsWith("0")) digits = `212${digits.slice(1)}`;
-  return /^\d{9,15}$/.test(digits) ? digits : null;
-}
 
 export function reminderText(
   row: Pick<ReminderRow, "firstName" | "remaining" | "daysLate" | "periodStart" | "periodEnd">,
@@ -138,7 +130,7 @@ export async function reminderRows(schoolId: number, month: Date): Promise<Remin
     const isDueAsOfToday = start ? isDueAsOf(start, month, now) : true;
     const daysLate = remaining > 0 && start ? lateDaysForMonth(start, month, now) : 0;
     const remindedAt = invoice ? (lastReminder.get(invoice.id) ?? null) : null;
-    const phone = normalizePhone(s.parentPhone);
+    const phone = normalizeWhatsAppPhone(s.parentPhone);
 
     const row: ReminderRow = {
       studentId: s.id,

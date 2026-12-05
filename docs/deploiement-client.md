@@ -172,7 +172,7 @@ Deux endpoints existent :
 | Endpoint | Quand | Rôle |
 |---|---|---|
 | `/api/cron/monthly-invoices` | tous les jours à 01:00 | génère les factures des cycles qui démarrent |
-| `/api/cron/payment-reminders` | tous les jours à 09:00 | relances de paiement (tous les impayés) |
+| `/api/cron/payment-reminders` | tous les jours à 09:00 | relances de paiement (in-app + WhatsApp à l'échéance) |
 
 Ils exigent :
 
@@ -219,6 +219,70 @@ curl.exe -i -X POST -H "Authorization: Bearer <CRON_SECRET>" https://<domaine>/a
 ```
 
 Attendu : `200` avec un résumé JSON (`{"ok":true,"generated":0,...}` tant qu'il n'y a pas d'élève). `401` = mauvais secret.
+
+### 6.4 Rappels WhatsApp automatiques
+
+Le cron `/api/cron/payment-reminders` envoie aussi, **sans intervention de l'admin**, un message WhatsApp au parent le jour de l'échéance mensuelle de chaque facture impayée.
+
+- **Une seule fois par facture** (donc une fois par mois). Le système enregistre l'envoi dans le journal d'audit (`WHATSAPP_REMINDER`).
+- Si le cron n'a pas tourné le jour J, un rattrapage de 1 jour est appliqué (`WHATSAPP_CATCHUP_DAYS`).
+- Le numéro utilisé est `Student.parentPhone` (formats `06…`, `+212…`, `00212…` acceptés).
+- Le message n'est créé qu'en mode `live` et si l'envoi réussit. En `dry-run`, rien n'est envoyé et aucune notification interne n'est créée.
+- **Mode par défaut : `dry-run`** — le système fonctionne, mais se contente d'écrire le message dans les logs. Aucune clé Meta n'est nécessaire pour tester.
+
+#### Étape 1 — Compte Meta et numéro WhatsApp Business
+
+1. Créer/compléter un **Meta Business Manager** (`business.facebook.com`).
+2. Ajouter un **numéro de téléphone dédié** au centre (il ne doit pas être déjà utilisé par l'application WhatsApp classique sur ce numéro).
+3. Dans `developers.facebook.com`, créer une app de type **Business**, ajouter le produit **WhatsApp**, puis associer le compte WhatsApp Business et le numéro.
+4. Récupérer le **Phone number ID** (pas le numéro lui-même) et créer un **token permanent** (utilisateur système avec la permission `whatsapp_business_messaging`).
+
+#### Étape 2 — Template à faire approuver par Meta
+
+Le message doit être un **template UTILITY** (transactionnel), en français, avec exactement ce corps :
+
+```text
+Bonjour, la facture de {{1}} pour la période {{2}} est arrivée à échéance. Reste à payer : {{3}} DH. Merci de régulariser.
+```
+
+- Catégorie : **Utility** (jamais Marketing).
+- Langue : **Français (fr)**.
+- Variables : `{{1}}` = NOM Prénom de l'élève, `{{2}}` = période, `{{3}}` = montant restant.
+- Exemples à fournir lors de la création : `Idrissi Youssef`, `01/12/2026 au 31/12/2026`, `218`.
+- Nom du template : `rappel_echeance` (ou adapter `WHATSAPP_TEMPLATE_NAME`).
+- L'approbation prend de quelques minutes à 24 h.
+
+#### Étape 3 — Variables Vercel
+
+```text
+WHATSAPP_MODE=live
+WHATSAPP_PHONE_NUMBER_ID=<phone number id>
+WHATSAPP_ACCESS_TOKEN=<token permanent>
+WHATSAPP_TEMPLATE_NAME=rappel_echeance
+WHATSAPP_TEMPLATE_LANG=fr
+WHATSAPP_CATCHUP_DAYS=1
+```
+
+Redéployer après modification.
+
+#### Étape 4 — Tester
+
+1. D'abord en `WHATSAPP_MODE=dry-run`, déclencher le cron manuellement puis vérifier dans **Vercel → Logs** la ligne `whatsapp.reminders dry-run reminder` avec le texte attendu.
+2. Passer en `live`, remettre une facture impayée à échéance du jour, déclencher le cron :
+
+```powershell
+curl.exe -i -X POST -H "Authorization: Bearer <CRON_SECRET>" https://<domaine>/api/cron/payment-reminders
+```
+
+Attendu dans la réponse :
+
+```json
+{"ok":true,"sent":0,"whatsapp":{"candidates":1,"sent":1,"dryRun":0,"failed":0,"skipped":0},...}
+```
+
+3. Vérifier la réception sur le téléphone du parent.
+
+> **Coût et conditions Meta** : les messages template sont facturés **par message livré** (pas d'envoi gratuit pour les rappels Utility). Les réponses dans une fenêtre de 24 h et les 1 000 premiers messages de service par mois sont gratuits. Le Maroc a son propre tarif depuis le 1er octobre 2026. Il faut aussi : un moyen de paiement Meta, la vérification de l'entreprise pour les volumes, et le **consentement du parent** à recevoir des messages WhatsApp (à recueillir à l'inscription). Le mode `dry-run` permet de tout valider sans aucun coût.
 
 ---
 
