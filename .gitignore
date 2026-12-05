@@ -58,3 +58,14 @@ uploads/*
 
 # TestSprite failure artifacts
 .testsprite/
+
+# WhatsApp local agent (secrets, session, journaux)
+agent/.env
+agent/.venv/
+agent/wa_session.sqlite3
+agent/wa_session.sqlite3-*
+agent/wa_qr.png
+agent/wa_outbox.jsonl
+agent/logs/
+agent/__pycache__/
+

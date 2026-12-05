@@ -13,6 +13,7 @@ import {
   reminderTemplateParams,
   reminderTemplatePreview,
   WHATSAPP_REMINDER_ACTION,
+  WHATSAPP_REMINDER_CLAIM_ACTION,
   WHATSAPP_REMINDER_FAILED_ACTION,
 } from "@/lib/whatsapp-message";
 
@@ -24,15 +25,8 @@ export type WhatsAppReminderSummary = {
   skipped: number;
 };
 
-const DEFAULT_CATCHUP_DAYS = 1;
-const CONCURRENCY = 6;
-
-function catchupDays(): number {
-  const raw = Number.parseInt(process.env.WHATSAPP_CATCHUP_DAYS ?? "", 10);
-  return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_CATCHUP_DAYS;
-}
-
-type Candidate = {
+/** One invoice that must receive its monthly WhatsApp reminder. */
+export type DueReminder = {
   invoiceId: number;
   studentId: number;
   userId: number | null;
@@ -43,20 +37,26 @@ type Candidate = {
   remaining: number;
 };
 
+const DEFAULT_CATCHUP_DAYS = 1;
+const CONCURRENCY = 6;
+
+function catchupDays(): number {
+  const raw = Number.parseInt(process.env.WHATSAPP_CATCHUP_DAYS ?? "", 10);
+  return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_CATCHUP_DAYS;
+}
+
 /**
- * Automatic WhatsApp reminder sent on the monthly due date (with a small
- * catch-up window). One message per invoice, ever.
+ * Invoices whose monthly due date is reached and that never received their
+ * WhatsApp reminder.
  *
- * Idempotence is tracked with the `WHATSAPP_REMINDER` audit log; dry-runs are
- * never recorded as sent so switching to live does not skip future due dates.
+ * `excludeClaimsSince` is used by the local Python agent: an invoice claimed by
+ * a recent (unfinished) agent run is skipped so two runs cannot send twice.
  */
-export async function sendDueDateWhatsAppReminders(
+export async function collectDueReminders(
   schoolId: number,
   now = new Date(),
-): Promise<WhatsAppReminderSummary> {
-  const empty: WhatsAppReminderSummary = { candidates: 0, sent: 0, dryRun: 0, failed: 0, skipped: 0 };
-  if (whatsappMode() === "off") return empty;
-
+  options: { excludeClaimsSince?: Date } = {},
+): Promise<{ candidates: DueReminder[]; skipped: number }> {
   const thisMonth = monthStart(now);
   const windowStart = addMonthsClamped(thisMonth, -(MAX_REMINDER_MONTHS - 1));
 
@@ -85,23 +85,39 @@ export async function sendDueDateWhatsAppReminders(
     },
     orderBy: { month: "asc" },
   });
-  if (!invoices.length) return empty;
+  if (!invoices.length) return { candidates: [], skipped: 0 };
 
-  const alreadySent = new Set<number>();
-  const logs = await db.auditLog.findMany({
+  const invoiceIds = invoices.map((invoice) => invoice.id);
+  const blocked = new Set<number>();
+
+  const sentLogs = await db.auditLog.findMany({
     where: {
       schoolId,
       action: WHATSAPP_REMINDER_ACTION,
       entity: "Invoice",
-      entityId: { in: invoices.map((i) => i.id) },
+      entityId: { in: invoiceIds },
     },
     select: { entityId: true },
   });
-  for (const log of logs) if (log.entityId !== null) alreadySent.add(log.entityId);
+  for (const log of sentLogs) if (log.entityId !== null) blocked.add(log.entityId);
+
+  if (options.excludeClaimsSince) {
+    const claims = await db.auditLog.findMany({
+      where: {
+        schoolId,
+        action: WHATSAPP_REMINDER_CLAIM_ACTION,
+        entity: "Invoice",
+        entityId: { in: invoiceIds },
+        createdAt: { gte: options.excludeClaimsSince },
+      },
+      select: { entityId: true },
+    });
+    for (const claim of claims) if (claim.entityId !== null) blocked.add(claim.entityId);
+  }
 
   const maxLate = catchupDays();
   let skipped = 0;
-  const candidates: Candidate[] = [];
+  const candidates: DueReminder[] = [];
 
   for (const invoice of invoices) {
     const totals = invoiceTotals(invoice);
@@ -109,7 +125,7 @@ export async function sendDueDateWhatsAppReminders(
       skipped += 1;
       continue;
     }
-    if (alreadySent.has(invoice.id)) {
+    if (blocked.has(invoice.id)) {
       skipped += 1;
       continue;
     }
@@ -146,6 +162,25 @@ export async function sendDueDateWhatsAppReminders(
       remaining: totals.remaining,
     });
   }
+
+  return { candidates, skipped };
+}
+
+/**
+ * Automatic WhatsApp reminder sent on the monthly due date (with a small
+ * catch-up window). One message per invoice, ever.
+ *
+ * Idempotence is tracked with the `WHATSAPP_REMINDER` audit log; dry-runs are
+ * never recorded as sent so switching to live does not skip future due dates.
+ */
+export async function sendDueDateWhatsAppReminders(
+  schoolId: number,
+  now = new Date(),
+): Promise<WhatsAppReminderSummary> {
+  const empty: WhatsAppReminderSummary = { candidates: 0, sent: 0, dryRun: 0, failed: 0, skipped: 0 };
+  if (whatsappMode() === "off") return empty;
+
+  const { candidates, skipped } = await collectDueReminders(schoolId, now);
 
   const summary: WhatsAppReminderSummary = { ...empty, candidates: candidates.length, skipped };
   if (!candidates.length) return summary;

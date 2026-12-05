@@ -8,6 +8,11 @@
 export const WHATSAPP_REMINDER_ACTION = "WHATSAPP_REMINDER";
 /** AuditLog.action used when a WhatsApp send failed (retried on the next cron run). */
 export const WHATSAPP_REMINDER_FAILED_ACTION = "WHATSAPP_REMINDER_FAILED";
+/**
+ * AuditLog.action used by the local Python agent to "reserve" an invoice before
+ * sending it. Claims expire, so a crashed run is retried later.
+ */
+export const WHATSAPP_REMINDER_CLAIM_ACTION = "WHATSAPP_REMINDER_CLAIM";
 
 /**
  * Normalise a Moroccan (or international) phone number to the digits-only

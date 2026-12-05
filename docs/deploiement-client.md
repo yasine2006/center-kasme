@@ -284,6 +284,37 @@ Attendu dans la réponse :
 
 > **Coût et conditions Meta** : les messages template sont facturés **par message livré** (pas d'envoi gratuit pour les rappels Utility). Les réponses dans une fenêtre de 24 h et les 1 000 premiers messages de service par mois sont gratuits. Le Maroc a son propre tarif depuis le 1er octobre 2026. Il faut aussi : un moyen de paiement Meta, la vérification de l'entreprise pour les volumes, et le **consentement du parent** à recevoir des messages WhatsApp (à recueillir à l'inscription). Le mode `dry-run` permet de tout valider sans aucun coût.
 
+### 6.5 Alternative sans Meta — agent WhatsApp local
+
+Si le centre ne peut pas créer de compte Meta Business (pas de documents, pas de moyen de paiement), utiliser l'**agent local** fourni dans `agent/` : un script Python qui lie le WhatsApp du centre comme appareil connecté (QR code) et envoie les mêmes rappels depuis un PC du centre. Aucun compte Meta, aucune vérification, aucun document.
+
+Principe (modèle « pull », aucun tunnel ni port ouvert) :
+
+1. `GET /api/whatsapp-agent/pending` réserve les factures dues et les renvoie ;
+2. le script envoie chaque message avec le WhatsApp lié ;
+3. `POST /api/whatsapp-agent/report` enregistre le résultat et crée la notification interne.
+
+Une facture n'est envoyée qu'une fois : réservation (`WHATSAPP_REMINDER_CLAIM`), puis journal `WHATSAPP_REMINDER`. Si le PC s'arrête, la réservation expire au bout de 6 h et le rappel est retenté.
+
+Mise en place :
+
+1. Sur Vercel, ajouter `WHATSAPP_AGENT_SECRET` (32+ caractères aléatoires) et **passer `WHATSAPP_MODE=off`** pour éviter un double envoi avec le canal officiel. Redéployer.
+2. Sur le PC du centre : installer Python 3.10+, puis suivre `agent/README.md` (`pip install -r agent/requirements.txt`, copier `agent/.env.example` vers `agent/.env`, renseigner la même clé).
+3. Lier le téléphone une fois : `python agent/whatsapp_agent.py --link` puis scanner le QR (WhatsApp > Appareils connectés).
+4. Vérifier sans envoyer : `python agent/whatsapp_agent.py --dry-run`.
+5. Planifier `agent/run-agent.bat` tous les jours à 09:00 via le Planificateur de tâches Windows (journal : `agent/logs/agent.log`).
+
+Réglages utiles :
+
+```text
+WHATSAPP_AGENT_SECRET=<32+ caractères, identique dans agent/.env>
+WHATSAPP_MODE=off
+WHATSAPP_AGENT_MAX_PER_RUN=50   # messages max par passage (défaut 50, max 500)
+WHATSAPP_CATCHUP_DAYS=1         # augmenter (ex. 7) si les passages sont espacés
+```
+
+> **Limites à connaître** : ce n'est pas l'API officielle (conditions d'utilisation WhatsApp, risque de bannissement du numéro), le PC doit être allumé et connecté, le téléphone doit rester lié, et un gros volume en une fois est déconseillé. Préférer un numéro dédié au centre. Pour revenir au canal officiel plus tard : `WHATSAPP_MODE=live` et retirer `WHATSAPP_AGENT_SECRET`.
+
 ---
 
 ## 7. Sauvegarde et exploitation
