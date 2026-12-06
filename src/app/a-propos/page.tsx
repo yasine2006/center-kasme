@@ -89,13 +89,16 @@ export default async function AboutPage() {
             <Link href="/" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
               Accueil
             </Link>
-            <Link href="/#formations" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
+            <Link href="/a-propos" aria-current="page" className="text-sm font-semibold text-brand-600">
+              À propos
+            </Link>
+            <Link href="/formations" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
               Formations
             </Link>
-            <Link href="/#certifications" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
+            <Link href="/certifications" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
               Certifications
             </Link>
-            <Link href="/#contact" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
+            <Link href="/contact" className="text-sm font-semibold text-slate-600 hover:text-brand-600 transition-colors">
               Contact
             </Link>
           </nav>
@@ -175,7 +178,7 @@ export default async function AboutPage() {
               <MapPin className="h-6 w-6 text-brand-600" aria-hidden="true" />
               <h3 className="mt-4 font-bold text-navy-950">Adresse</h3>
               <p className="text-sm text-slate-600 mt-2 leading-relaxed">{schoolAddress}</p>
-              <Link href="/#contact" className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 mt-4 hover:text-brand-500">
+              <Link href="/contact" className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 mt-4 hover:text-brand-500">
                 Voir l&apos;accès <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
@@ -247,10 +250,10 @@ export default async function AboutPage() {
                 ))}
               </ul>
               <Link
-                href="/#formations"
+                href="/formations"
                 className="inline-flex items-center gap-2 mt-8 text-sm font-bold text-brand-600 hover:text-brand-500"
               >
-                Découvrir les formules <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Découvrir nos formations <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
 
@@ -277,7 +280,7 @@ export default async function AboutPage() {
                 stratégies de rédaction pour viser le score requis.
               </p>
               <Link
-                href="/#certifications"
+                href="/certifications"
                 className="inline-flex items-center gap-2 mt-6 text-sm font-bold text-brand-600 hover:text-brand-500"
               >
                 Voir les certificats <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -335,7 +338,16 @@ export default async function AboutPage() {
             <Link href="/" className="hover:text-white transition-colors">
               Accueil
             </Link>
-            <Link href="/#contact" className="hover:text-white transition-colors">
+            <Link href="/formations" className="hover:text-white transition-colors">
+              Formations
+            </Link>
+            <Link href="/certifications" className="hover:text-white transition-colors">
+              Certifications
+            </Link>
+            <Link href="/formules" className="hover:text-white transition-colors">
+              Formules
+            </Link>
+            <Link href="/contact" className="hover:text-white transition-colors">
               Contact
             </Link>
             <a href={telHref(schoolPhone)} className="hover:text-white transition-colors">
