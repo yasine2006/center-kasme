@@ -197,7 +197,6 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
 
   const nav = [
     ["Accueil", "#accueil"],
-    ["À propos", "/a-propos"],
     ["Formations", "#formations"],
     ["Certifications", "#certifications"],
     ["Méthode", "#methode"],
