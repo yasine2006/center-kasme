@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Menu,
   X,
@@ -482,11 +483,14 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
 
                   {/* Image container */}
                   <div className="relative rounded-3xl overflow-hidden shadow-2xl border border-white/10 animate-float">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src="/images/hero.jpg"
                       alt="Étudiants collaborant activement au centre"
+                      width={800}
+                      height={600}
+                      priority
                       className="w-full h-[400px] sm:h-[500px] object-cover object-center"
+                      sizes="(max-width: 768px) 100vw, 50vw"
                     />
 
                     {/* Gradient overlay at bottom */}
@@ -798,11 +802,13 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
               {/* Crisp Two-Image Composition */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src="/images/salle.jpg"
                     alt="Salle de formation moderne"
+                    width={600}
+                    height={400}
                     className="w-full h-56 sm:h-64 rounded-2xl object-cover shadow-lg border border-slate-200"
+                    sizes="(max-width: 768px) 100vw, 50vw"
                   />
                   <div className="bg-navy-950 text-white p-5 rounded-2xl shadow-lg border border-navy-800">
                     <div className="text-2xl font-extrabold text-brand-400">Khénifra</div>
@@ -815,11 +821,13 @@ export function LandingPage({ school, session, dashboardUrl }: LandingPageProps)
                     <div className="text-2xl font-extrabold">100%</div>
                     <div className="text-xs text-blue-100 mt-1">Interactif et pratique</div>
                   </div>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image
                     src="/images/cours.jpg"
                     alt="Professeur et élèves en cours d'Anglais"
+                    width={600}
+                    height={400}
                     className="w-full h-56 sm:h-64 rounded-2xl object-cover shadow-lg border border-slate-200"
+                    sizes="(max-width: 768px) 100vw, 50vw"
                   />
                 </div>
               </div>
