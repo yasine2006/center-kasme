@@ -19,14 +19,14 @@ function env(name: string): string {
 }
 
 /**
- * `off` disables the feature, `dry-run` only logs what would be sent (default),
+ * `off` disables the feature (default), `dry-run` only logs what would be sent,
  * `live` calls the WhatsApp Cloud API.
  */
 export function whatsappMode(): WhatsAppMode {
   const raw = env("WHATSAPP_MODE").toLowerCase();
-  if (raw === "off" || raw === "false" || raw === "0") return "off";
+  if (raw === "dry-run") return "dry-run";
   if (raw === "live" || raw === "on" || raw === "true" || raw === "1") return "live";
-  return "dry-run";
+  return "off";
 }
 
 export function whatsappStatus(): WhatsAppStatus {

@@ -87,6 +87,16 @@ describe("WhatsApp Cloud API adapter", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("is disabled by default even when credentials are present", async () => {
+    delete process.env.WHATSAPP_MODE;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const outcome = await sendWhatsAppTemplate({ to: "212612345678", params: ["A"] });
+    expect(outcome).toEqual({ status: "failed", error: "WHATSAPP_MODE=off" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("returns a failed outcome instead of throwing on API errors", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ error: { message: "Invalid token", code: 190 } }), {
